@@ -1,0 +1,12 @@
+{
+  "id": "wps",
+  "name": "WPS Office 另存转换",
+  "kind": "gui",
+  "enabled": true,
+  "exe": "D:\\Program Files\\WPS Office\\12.1.0.29161\\office6\\wps.exe",
+  "args": ["{input}"],
+  "formats": [],
+  "extensions": [".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".txt", ".csv"],
+  "timeout": 3600,
+  "note": "用 WPS 打开文档，在软件里另存为其他格式"
+}

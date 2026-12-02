@@ -1,0 +1,13 @@
+{
+  "id": "filee",
+  "name": "Filee 文件转换",
+  "kind": "cli",
+  "enabled": true,
+  "exe": "E:\\Filee\\Filee\\filee-cli.exe",
+  "args": ["convert", "{input}", "--to", "{out_ext}", "-o", "{outdir}", "--overwrite"],
+  "formats": [".jpg", ".png", ".webp", ".bmp", ".gif", ".tiff", ".avif", ".heic", ".ico", ".svg", ".pdf", ".docx", ".txt", ".md", ".html", ".epub", ".mp3", ".wav", ".flac", ".mp4", ".mkv", ".webm", ".mov", ".avi"],
+  "extensions": ["*"],
+  "timeout": 900,
+  "unique_outdir": true,
+  "note": "Filee 2.2 命令行转换：输出到「原文件名_转换」子目录；失败可打开 E:\\Filee\\Filee\\Filee.exe 手动转换。"
+}

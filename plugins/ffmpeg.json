@@ -1,0 +1,12 @@
+{
+  "id": "ffmpeg",
+  "name": "FFmpeg 转码",
+  "kind": "cli",
+  "enabled": true,
+  "exe": "E:\\JianyingPro\\11.6.0.14552\\ffmpeg.exe",
+  "args": ["-y", "-i", "{input}", "{output}"],
+  "formats": [".mp4", ".mkv", ".mov", ".webm", ".mp3", ".wav", ".aac", ".flac", ".m4a", ".gif"],
+  "extensions": [".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".ts", ".mp3", ".wav", ".aac", ".flac", ".m4a", ".ogg", ".wma", ".gif"],
+  "timeout": 3600,
+  "note": "调用本机 FFmpeg 把视频/音频转成目标格式，输出到指定目录"
+}
