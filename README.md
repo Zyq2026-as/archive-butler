@@ -24,8 +24,8 @@
 ## 快速开始
 
 ```powershell
-git clone <your-repo-url>
-cd 归档管家_开源版
+git clone https://github.com/Zyq2026-as/archive-butler.git
+cd archive-butler
 python -m pip install -r requirements.txt
 copy config.example.json 配置.json
 python 归档管家.pyw
