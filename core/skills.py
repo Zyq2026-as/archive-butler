@@ -20,7 +20,7 @@ import subprocess
 from ctypes import wintypes
 from pathlib import Path
 
-from . import settings, appstate
+from . import settings, appstate, h_tidy, h_maintenance
 
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _POWERSHELL = ""
@@ -512,3 +512,103 @@ def run_manual(skill_id: str, cfg: dict, values: dict | None = None,
         return result or {"ok": True, "msg": "执行完成"}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "msg": str(exc)}
+
+
+def _h_tidy_manual(source, state: dict, cfg: dict, cb) -> dict:
+    return h_tidy.run(mode=str(state.get("mode") or "preview"),
+                      scope=str(state.get("scope") or "safe"),
+                      min_age_days=int(state.get("min_age_days") or 1),
+                      cfg=cfg, cb=cb)
+
+
+register({
+    "id": "h_tidy",
+    "name": "H 盘安全整理",
+    "trigger": "手动执行（默认只预览，不移动）",
+    "description": "扫描 H 盘根目录和“豆包生成的文件”的散落文件，按文档、表格、图片、"
+                   "音视频、压缩包等类型整理到 H:\\整理归档。程序目录、归档库、脚本、"
+                   "快捷方式、配置、数据库、隐藏/系统/云占位文件和最近修改的文件一律不动；"
+                   "不覆盖同名文件，默认先出预览报告，确认后才移动。"
+                   "可在 H:\\整理归档\\保护名单.txt 中每行写一个绝对路径，永久排除该目录/文件。",
+    "default_enabled": True,
+    "options": [
+        {
+            "key": "mode",
+            "label": "执行方式",
+            "default": "preview",
+            "values": [("preview", "只预览，不移动（推荐）"),
+                       ("move", "按分类移动文件")],
+        },
+        {
+            "key": "scope",
+            "label": "扫描范围",
+            "default": "safe",
+            "values": [("safe", "H盘散落文件（推荐）"),
+                       ("all", "H盘全盘（跳过工程/程序目录）")],
+        },
+        {
+            "key": "min_age_days",
+            "label": "最少闲置天数",
+            "default": "1",
+            "values": [("0", "0 天（包含刚修改的文件）"),
+                       ("1", "1 天（推荐）"),
+                       ("7", "7 天（更保守）")],
+        },
+    ],
+    "manual_handler": _h_tidy_manual,
+    "manual_label": "立即整理",
+})
+
+
+def _h_maintenance_manual(source, state: dict, cfg: dict, cb) -> dict:
+    return h_maintenance.run(state, cfg, cb)
+
+
+register({
+    "id": "h_maintenance",
+    "name": "H 盘清理、优化与保护",
+    "trigger": "手动执行（先整理，再做维护）",
+    "description": "在 H 盘整理后继续做四件事：清理临时/半截文件；分析或优化 H 盘；"
+                   "生成或安装 H 盘回收站保护脚本（避免损坏的回收站索引越满越卡）；"
+                   "检查或准备 BitLocker 加密。加密不会自动执行，必须由管理员手动运行确认，"
+                   "避免把盘锁死。",
+    "default_enabled": True,
+    "options": [
+        {
+            "key": "clean",
+            "label": "垃圾清理",
+            "default": "preview",
+            "values": [("preview", "只预览临时文件（推荐）"),
+                       ("execute", "删除临时/半截文件"),
+                       ("off", "不清理")],
+        },
+        {
+            "key": "optimize",
+            "label": "H 盘优化",
+            "default": "analyze",
+            "values": [("analyze", "只分析（推荐）"),
+                       ("execute", "执行 defrag 优化"),
+                       ("off", "不优化")],
+        },
+        {
+            "key": "recycle",
+            "label": "回收站保护",
+            "default": "script",
+            "values": [("script", "只生成保护脚本（推荐）"),
+                       ("install", "安装为每小时计划任务"),
+                       ("off", "不处理")],
+        },
+        {
+            "key": "encrypt",
+            "label": "H 盘加密",
+            "default": "check",
+            "values": [("check", "检查状态并生成准备脚本"),
+                       ("prepare", "生成加密脚本（不自动加密）"),
+                       ("off", "不处理")],
+        },
+    ],
+    "manual_handler": _h_maintenance_manual,
+    "manual_label": "执行维护",
+})
+
+
