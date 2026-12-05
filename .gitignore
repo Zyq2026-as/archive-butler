@@ -35,3 +35,4 @@ _天翼*
 .vscode/
 .DS_Store
 Thumbs.db
+*.bak*
