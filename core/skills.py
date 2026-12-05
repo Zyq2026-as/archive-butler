@@ -320,6 +320,117 @@ register({
 })
 
 
+def _fclones_exe() -> str:
+    """定位 fclones.exe：先找程序目录下的 tools，再找 PATH。"""
+    here = Path(__file__).resolve().parent.parent
+    for cand in (here / "tools" / "fclones.exe", here / "tools" / "fclones"):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("fclones") or ""
+
+
+def _human_size(num: float) -> str:
+    num = float(num or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if num < 1024 or unit == "GB":
+            return f"{num:.0f}B" if unit == "B" else f"{num:.1f}{unit}"
+        num /= 1024
+    return f"{num:.1f}TB"
+
+
+def _dedupe_pre_handler(source: str, state: dict, cfg: dict, cb) -> dict:
+    """归档前用 fclones 把待归档目录和归档库做内容哈希比对，只提示不删除。"""
+    root = str(cfg.get("archive_root") or "").strip()
+    if not root or not os.path.isdir(root):
+        return {"ok": True, "msg": "未设置归档库，跳过查重"}
+    src = str(source or "").strip()
+    if not src or not os.path.isdir(src):
+        return {"ok": True, "msg": "归档源不是目录，跳过查重"}
+    try:
+        src_abs = os.path.abspath(src)
+        root_abs = os.path.abspath(root)
+        if src_abs == root_abs or src_abs.startswith(root_abs + os.sep):
+            return {"ok": True, "msg": "归档源位于归档库内，跳过查重"}
+    except Exception:  # noqa: BLE001
+        pass
+    exe = _fclones_exe()
+    if not exe:
+        cb("[技能] 没找到 fclones.exe，查重已跳过（可放到程序目录的 tools 文件夹）", "warn")
+        return {"ok": False, "msg": "缺少 fclones"}
+    try:
+        min_mb = int(state.get("min_size_mb") or 1)
+    except Exception:  # noqa: BLE001
+        min_mb = 1
+    min_size = "0" if min_mb <= 0 else f"{min_mb}MiB"
+    cmd = [exe, "group", src, root, "-I", "--min", min_size, "--format", "json"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=240,
+                           creationflags=_CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        cb("[技能] fclones 查重超过 4 分钟，已跳过本次比对", "warn")
+        return {"ok": False, "msg": "查重超时"}
+    except Exception as exc:  # noqa: BLE001
+        cb(f"[技能] fclones 启动失败：{exc}", "warn")
+        return {"ok": False, "msg": str(exc)}
+    text = p.stdout.decode("utf-8", "replace").lstrip("\ufeff").strip()
+    if p.returncode != 0 or not text:
+        err = p.stderr.decode("utf-8", "replace").strip()
+        cb(f"[技能] fclones 查重失败：{(err or '没有输出')[-200:]}", "warn")
+        return {"ok": False, "msg": "fclones 执行失败"}
+    try:
+        data = json.loads(text)
+    except Exception as exc:  # noqa: BLE001
+        cb(f"[技能] 查重结果解析失败：{exc}", "warn")
+        return {"ok": False, "msg": str(exc)}
+    stats = ((data or {}).get("header") or {}).get("stats") or {}
+    try:
+        count = int(stats.get("redundant_file_count") or 0)
+        size = float(stats.get("redundant_file_size") or 0)
+    except Exception:  # noqa: BLE001
+        count, size = 0, 0.0
+    if count <= 0:
+        cb("[技能] 与归档库比对完成：没有内容完全相同的文件", "")
+        return {"ok": True, "msg": "无重复文件", "redundant": 0, "bytes": 0}
+    root_norm = os.path.normcase(os.path.abspath(root))
+    shown = 0
+    for group in (data or {}).get("groups") or []:
+        files = [str(f) for f in (group.get("files") or [])]
+        if not files:
+            continue
+        in_arc = [f for f in files if os.path.normcase(os.path.abspath(f)).startswith(root_norm)]
+        in_src = [f for f in files if f not in in_arc]
+        if not in_arc or not in_src:
+            continue
+        try:
+            rel = os.path.relpath(in_arc[0], root)
+        except Exception:  # noqa: BLE001
+            rel = in_arc[0]
+        cb(f"[技能] 重复：{Path(in_src[0]).name} 与归档库中的 {rel} 内容完全一致", "warn")
+        shown += 1
+        if shown >= 3:
+            break
+    msg = f"发现 {count} 个文件已被归档过（{_human_size(size)}）"
+    cb(f"[技能] {msg}，建议先确认再归档，避免重复占用空间", "warn")
+    return {"ok": True, "msg": msg, "redundant": count, "bytes": size}
+
+
+register({
+    "id": "dedupe_precheck",
+    "name": "归档前与归档库查重",
+    "trigger": "归档复制前",
+    "description": "调用开源工具 fclones（GitHub: pkolaczk/fclones，MIT 协议）对待归档目录和归档库"
+                   "做内容哈希比对，找出已经归档过的相同文件并提醒，避免同一份数据重复占空间。"
+                   "只读扫描，不会删除、移动或修改任何文件。",
+    "default_enabled": True,
+    "options": [{
+        "key": "min_size_mb",
+        "label": "最小参与查重的文件",
+        "default": "1",
+        "values": [("0", "全部文件（最慢）"), ("1", "≥1MB（推荐）"), ("10", "≥10MB（最快）")],
+    }],
+    "pre_handler": _dedupe_pre_handler,
+})
+
 def run_pre_archive(source: str, cfg: dict, cb) -> list[dict]:
     """在归档复制前执行；失败只提醒，不阻塞归档。"""
     state = get_state(cfg)
