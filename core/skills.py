@@ -321,9 +321,16 @@ register({
 
 
 def _fclones_exe() -> str:
-    """定位 fclones.exe：先找程序目录下的 tools，再找 PATH。"""
+    """定位 fclones.exe：exe 旁边、源码目录的 tools，最后找 PATH。"""
+    import sys as _sys
+    candidates = []
+    try:
+        candidates.append(Path(_sys.executable).resolve().parent / "tools" / "fclones.exe")
+    except Exception:  # noqa: BLE001
+        pass
     here = Path(__file__).resolve().parent.parent
-    for cand in (here / "tools" / "fclones.exe", here / "tools" / "fclones"):
+    candidates.extend([here / "tools" / "fclones.exe", here / "tools" / "fclones"])
+    for cand in candidates:
         if cand.is_file():
             return str(cand)
     return shutil.which("fclones") or ""
